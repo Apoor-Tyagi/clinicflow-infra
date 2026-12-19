@@ -29,10 +29,15 @@ keys, STS can check a token and hand out a role, exactly as on EKS.
   `.well-known/openid-configuration` and `openid/v1/jwks`, and denies plain HTTP.
 - Before k3s first starts, the bootstrap writes `/etc/rancher/k3s/config.yaml` with
   `service-account-issuer` and `service-account-jwks-uri` set to the bucket.
-- Once k3s is ready, the node reads both documents from its own API server, checks the
-  issuer is the expected one, uploads them, and reads the keys back through the public
-  URL. The node role may `s3:PutObject` on those two keys and nothing else in the bucket.
-  It retries for up to five minutes, because that permission is created alongside the node.
+- Terraform writes the discovery document itself: it depends only on the issuer URL.
+  It must exist before the OIDC provider, because IAM fetches it when the provider is
+  created. (The first apply failed with `InvalidInput` when only the node wrote it,
+  since no node had booted yet.) Terraform also writes an empty key set, which it never
+  overwrites afterwards.
+- Once k3s is ready, the node checks that its API server uses the expected issuer,
+  uploads its public keys, and reads both documents back through the public URL. The
+  node role may `s3:PutObject` on the key set and nothing else in the bucket. It retries
+  for up to five minutes, because that permission is created alongside the node.
 - **The signing key never leaves the node.** k3s creates it at first start and it dies
   with the node. Every session builds a new node, so every session publishes new keys.
   Tokens from an old node stop working, which is the behaviour we want.
