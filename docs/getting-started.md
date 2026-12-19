@@ -60,7 +60,12 @@ the AWS CLI signed in, Terraform, `gh`, and a Gmail or other mailbox you can ver
 2. **Publish the image.** Push to `main` in `clinicflow-app` (or run its workflow);
    CI builds and pushes the image to ECR. Put that image tag in
    `clinicflow-gitops/apps/clinicflow-api/overlays/aws-dev/kustomization.yaml`.
-3. **Apply the dev environment.**
+3. **Once per account, for the assistant: first use of the model.** In the Bedrock
+   console (us-east-1), open the model catalog, pick Claude Sonnet 5, and send one
+   message in the playground. That submits Anthropic's one-time use-case form and
+   subscribes the account through AWS Marketplace. The API's own role cannot do this
+   and does not need to ([ADR 0018](adr/0018-pod-identity-and-bedrock-access.md)).
+4. **Apply the dev environment.**
 
    ```bash
    cd envs/dev
@@ -68,18 +73,19 @@ the AWS CLI signed in, Terraform, `gh`, and a Gmail or other mailbox you can ver
    terraform init && terraform apply
    ```
 
-4. **Confirm the emails AWS sends you:** the SES sender verification, and the alarm
+5. **Confirm the emails AWS sends you:** the SES sender verification, and the alarm
    subscription. While SES is in sandbox mode, every recipient address must also be
    a verified SES identity.
-5. **Wait about 5 minutes** for the node to boot, then open the UI through Session
+6. **Wait about 5 minutes** for the node to boot, then open the UI through Session
    Manager (nothing is public). Use the command in the `k3s_ssm_connect_command`
    output, and forward the node's port 8000 to your computer. Create a clinic as in
    section 1, using the admin token from the node's configuration.
-6. **Book an appointment** with a verified recipient. The dispatcher creates a
+7. **Book an appointment** with a verified recipient. The dispatcher creates a
    schedule, the worker sends the email about a minute later, and the audit record
    lands in DynamoDB. The measured timeline is in
-   [ADR 0016](adr/0016-reminder-dispatcher.md).
-7. **Tear down:** `terraform destroy` in `envs/dev`. The node also shuts itself
+   [ADR 0016](adr/0016-reminder-dispatcher.md). In the Assistant tab, set the clinic's
+   time zone first (`PUT /api/v1/settings`), then ask it to find a slot or book a visit.
+8. **Tear down:** `terraform destroy` in `envs/dev`. The node also shuts itself
    down after 4 hours, but RDS keeps billing until destroyed.
 
 Section 2 was run end to end during the build, but not again from a fresh clone.

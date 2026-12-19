@@ -30,3 +30,13 @@ output "audit_table_name" {
   description = "Name of the audit table"
   value       = module.audit_table.table_name
 }
+
+output "api_role_arn" {
+  description = "Role for the clinicflow-api service account; matches AWS_ROLE_ARN in the gitops aws-dev overlay"
+  value       = module.assistant_access.role_arn
+}
+
+output "service_account_issuer" {
+  description = "Issuer the k3s node signs service account tokens for"
+  value       = module.pod_identity.issuer_url
+}

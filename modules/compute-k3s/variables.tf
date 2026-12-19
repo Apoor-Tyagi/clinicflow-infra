@@ -101,5 +101,22 @@ variable "scheduler_role_arn" {
 variable "migration_files" {
   type        = list(string)
   description = "Database migration files in the app repo, applied in this order"
-  default     = ["001_tenant_model.sql", "002_api_access.sql", "003_dispatcher.sql"]
+  default     = ["001_tenant_model.sql", "002_api_access.sql", "003_dispatcher.sql", "004_clinic_settings.sql", "005_assistant_actions.sql"]
+}
+
+variable "service_account_issuer" {
+  type        = string
+  description = "Issuer URL for service account tokens (pod identity). Empty keeps the k3s default and turns pod identity off"
+  default     = ""
+}
+
+variable "oidc_bucket" {
+  type        = string
+  description = "Bucket the node publishes the OIDC discovery document and public keys to. Required with service_account_issuer"
+  default     = ""
+
+  validation {
+    condition     = var.oidc_bucket != "" || var.service_account_issuer == ""
+    error_message = "oidc_bucket is required when service_account_issuer is set."
+  }
 }

@@ -17,7 +17,9 @@ Three repositories:
 
 ## What it does
 
-A clinic books appointments, and patients get an email reminder before each one.
+A clinic books appointments, and patients get an email reminder before each one. A front
+desk assistant on Amazon Bedrock finds patients and free slots and prepares bookings,
+which staff confirm before anything changes.
 EventBridge Scheduler puts reminders on an SQS queue, and a worker sends them
 through SES. Failures retry, and after three receives a message moves to a
 dead-letter queue. Each clinic sees only its own rows, enforced by PostgreSQL
@@ -28,7 +30,9 @@ row-level security.
 - One k3s node on EC2 instead of EKS, because a managed control plane bills while
   idle. Every session ends with `terraform destroy`.
 - No NAT gateway, no SSH. Access is through Session Manager.
-- No stored cloud credentials. GitHub Actions assumes roles through OIDC.
+- No stored cloud credentials. GitHub Actions assumes roles through OIDC, and the API
+  pod gets its own short-lived role through a self-hosted OIDC issuer on k3s
+  ([ADR 0018](docs/adr/0018-pod-identity-and-bedrock-access.md)).
 - Secrets never enter Git or Terraform state. The database password is managed
   by RDS and read at boot.
 - Every decision is recorded in [docs/adr](docs/adr).
@@ -69,7 +73,8 @@ All figures come from real runs. The measurement notes are in the ADRs.
 
 - Managed Kubernetes, private subnets with NAT or interface endpoints, and
   Multi-AZ RDS.
-- Per-pod identity (IRSA or Pod Identity) instead of a worker on the host.
+- Own roles for the worker and dispatcher through the same pod identity the API now
+  uses, instead of the node role.
 - Automated cross-region backup replication, and SES out of sandbox mode.
 - Required status checks and reviews, and image-tag automation.
 
