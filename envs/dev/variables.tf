@@ -26,3 +26,21 @@ variable "dr_kms_key_arn" {
   default     = ""
   description = "Key of the DR vault (output of envs/dr)"
 }
+
+variable "assistant_inference_profile_id" {
+  type        = string
+  description = "Bedrock cross-region inference profile the front desk assistant calls"
+  default     = "us.anthropic.claude-sonnet-5"
+}
+
+variable "assistant_model_id" {
+  type        = string
+  description = "Foundation model behind the inference profile"
+  default     = "anthropic.claude-sonnet-5"
+}
+
+variable "assistant_model_regions" {
+  type        = list(string)
+  description = "Regions the US profile routes to from us-east-1 (check with aws bedrock get-inference-profile)"
+  default     = ["us-east-1", "us-east-2", "us-west-2"]
+}

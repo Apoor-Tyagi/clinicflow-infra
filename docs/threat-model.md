@@ -56,9 +56,22 @@ Assets worth protecting, most sensitive first:
 | Information disclosure | Secrets are read from the cluster | The application database password is created at bootstrap and held in a Kubernetes Secret | Not verified whether Kubernetes Secrets are encrypted at rest in k3s; assume they are not |
 | Denial of service | The single node fails | A new node can be built from Terraform and Argo CD | No high availability; the node is a single point of failure by design, for cost |
 | Tampering | A malicious image runs | Images are scanned with Trivy in CI, with a gate; pushes happen only from main | No admission control (for example Kyverno) to stop unsigned or unscanned images in the cluster |
-| Elevation of privilege | The dispatcher reads more than it needs | It uses its own database role with column grants and role-specific row policies, and no RLS bypass (ADR 0016) | It runs with the node's instance role, so a compromise holds the node's AWS permissions |
+| Elevation of privilege | The dispatcher reads more than it needs | It uses its own database role with column grants and role-specific row policies, and no RLS bypass (ADR 0016) | It runs with the node's instance role, so a compromise holds the node's AWS permissions. Pod identity (ADR 0018) now makes a role of its own possible |
 | Information disclosure | A patient email sits in the schedule input | The schedule is deleted after it fires and the queue is encrypted with a CMK | The address is readable by anyone who can read EventBridge schedules until it fires |
 | Spoofing | The admin token on the node is stolen | The token is used only to create clinics; clinic keys are stored as SHA-256 hashes | The token sits in the node's configuration and is not rotated |
+
+### Front desk assistant and pod identity (app ADR 0017, ADR 0018)
+
+| STRIDE | Threat | Control today | Gap |
+|---|---|---|---|
+| Information disclosure | The model reads another clinic's data | Every tool runs inside the clinic's own session, so row-level security bounds it like any API call; tested with two clinics | Words in the reply are not checked; the guarantee covers data access, not wording |
+| Tampering | Text in patient data steers the model into changes | The model can only propose; staff confirm a card whose text the server builds from the database. Tested with a patient name that orders a mass cancel | Staff can still confirm a bad proposal without reading it |
+| Elevation of privilege | A pod other than the API gets Bedrock access | The role trusts one service account in one namespace, audience sts.amazonaws.com; other pods still have no AWS credentials | Not verified on AWS yet (ADR 0018 lists the checks) |
+| Elevation of privilege | The API role is used for more than the assistant | It may invoke one model, only through one inference profile; no Marketplace, S3 or other actions | Anyone who can run code in the API pod can spend tokens until the alarm fires |
+| Spoofing | Someone mints tokens the role accepts | The signing key is created on the node and never leaves it; only the public keys are published | Anyone with cluster-admin can create a token for the service account, as on any cluster |
+| Tampering | The published keys are replaced | Only the node role may write the two documents; the bucket is versioned | A compromised node could publish keys of its own choosing |
+| Denial of service | Runaway model use costs money | At most 6 calls of 1,024 output tokens per message; an hourly output-token alarm; the account budget | No per-clinic daily cap yet |
+| Information disclosure | Patient details leak through prompts or logs | Prompts and answers are never logged; search results omit email addresses; no chat is stored server-side | Bedrock receives patient names and phone numbers for the duration of a call |
 
 ### CI and AWS access
 

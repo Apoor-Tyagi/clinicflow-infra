@@ -9,8 +9,41 @@ export HOME=/root
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 
 # 1. k3s, pinned to one release
+%{ if service_account_issuer != "" ~}
+# Pod identity: tokens are issued for the public OIDC bucket, so STS can check them
+# and give a pod its own role (ADR 0018). Written before k3s starts for the first time.
+install -d -m 0755 /etc/rancher/k3s
+cat > /etc/rancher/k3s/config.yaml <<'K3SCONFIG'
+kube-apiserver-arg:
+  - "service-account-issuer=${service_account_issuer}"
+  - "service-account-jwks-uri=${service_account_issuer}/openid/v1/jwks"
+K3SCONFIG
+%{ endif ~}
 curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${k3s_version}" sh -s -
 until kubectl get nodes 2>/dev/null | grep -q " Ready"; do sleep 5; done
+%{ if service_account_issuer != "" ~}
+
+# Publish this node's public signing keys. A new node has new keys, so this runs at
+# every boot, before Argo CD starts any pod that needs them.
+kubectl get --raw /.well-known/openid-configuration > /tmp/openid-configuration
+kubectl get --raw /openid/v1/jwks > /tmp/jwks
+python3 -c 'import json,sys; d=json.load(open("/tmp/openid-configuration")); sys.exit(d["issuer"] != sys.argv[1])' \
+  "${service_account_issuer}" || { echo "k3s is not using the expected issuer"; cat /tmp/openid-configuration; exit 1; }
+# The node role's permission to write here is created alongside the node, so allow
+# a few minutes for it to exist and propagate.
+for i in $(seq 1 30); do
+  aws s3 cp /tmp/openid-configuration "s3://${oidc_bucket}/.well-known/openid-configuration" \
+      --region ${region} --content-type application/json --only-show-errors \
+    && aws s3 cp /tmp/jwks "s3://${oidc_bucket}/openid/v1/jwks" \
+      --region ${region} --content-type application/json --only-show-errors \
+    && break
+  echo "waiting to publish OIDC documents ($i)"
+  sleep 10
+done
+curl -sf "${service_account_issuer}/openid/v1/jwks" | cmp -s - /tmp/jwks \
+  || { echo "published keys are not readable at the issuer URL"; exit 1; }
+echo "published OIDC documents for ${service_account_issuer}"
+%{ endif ~}
 
 # 2. Namespaces
 kubectl create namespace clinicflow-dev --dry-run=client -o yaml | kubectl apply -f -

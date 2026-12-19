@@ -42,6 +42,32 @@ module "compute_k3s" {
   queue_arn             = module.messaging.queue_arn
   schedule_group_name   = module.messaging.schedule_group_name
   scheduler_role_arn    = module.messaging.scheduler_role_arn
+
+  service_account_issuer = module.pod_identity.issuer_url
+  oidc_bucket            = module.pod_identity.bucket_name
+}
+
+# Pod identity and the front desk assistant's access to one Bedrock model (ADR 0018)
+module "pod_identity" {
+  source = "../../modules/pod-identity"
+
+  name           = "clinicflow-dev"
+  node_role_name = module.security.k3s_role_name
+}
+
+module "assistant_access" {
+  source = "../../modules/assistant-access"
+
+  name                      = "clinicflow-dev"
+  oidc_provider_arn         = module.pod_identity.oidc_provider_arn
+  issuer_host               = module.pod_identity.issuer_host
+  namespace                 = "clinicflow-dev"
+  service_account           = "clinicflow-api"
+  inference_profile_id      = var.assistant_inference_profile_id
+  model_id                  = var.assistant_model_id
+  model_regions             = var.assistant_model_regions
+  hourly_output_token_alarm = 50000
+  alarm_topic_arn           = module.messaging.alerts_topic_arn
 }
 module "audit_table" {
   source = "../../modules/data-dynamodb"
