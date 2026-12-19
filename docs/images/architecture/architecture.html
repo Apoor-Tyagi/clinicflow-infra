@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClinicFlow architecture</title>
+<style>
+  :root {
+    --ink: #0f1f2e; --muted: #5b6b78; --line: #cfd8e0;
+    --deploy: #2563eb; --remind: #d9480f; --ai: #7c3aed; --sec: #475569;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; font-family: "DM Sans", "Fira Sans", sans-serif; color: var(--ink); }
+  #canvas { position: relative; width: 2400px; height: 1830px; background: #ffffff; overflow: hidden; }
+
+  .title { position: absolute; left: 40px; top: 28px; }
+  .title h1 { margin: 0; font-size: 46px; letter-spacing: -0.02em; }
+  .title p { margin: 6px 0 0; font-size: 22px; color: var(--muted); }
+
+  .legend { position: absolute; right: 40px; top: 40px; display: flex; gap: 14px; }
+  .chip { display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+          font-size: 19px; font-weight: 700; background: #f5f7fa; border: 1px solid var(--line); }
+  .chip b { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+            color: #fff; font-size: 17px; }
+
+  .panel { position: absolute; border-radius: 18px; border: 2px solid var(--line); }
+  .panel > .ptitle { position: absolute; left: 18px; top: 12px; font-size: 18px; font-weight: 700;
+                     color: var(--muted); letter-spacing: 0.02em; }
+  .aws { background: #f4f8fc; border-color: #9fb4c8; }
+  .aws > .ptitle { color: #232f3e; font-size: 21px; }
+  .vpc { background: #eef6ee; border-color: #8fbf8f; border-style: dashed; }
+  .vpc > .ptitle { color: #2f6b2f; }
+  .subnet { background: #ffffff; border-color: #b7d3b7; }
+  .subnet > .ptitle { color: #2f6b2f; font-size: 16px; }
+  .node { background: #fff7ed; border-color: #f0a860; }
+  .node > .ptitle { color: #9a4a00; font-size: 18px; }
+  .zone { background: #ffffff; border: 1.5px dashed #e8b98a; border-radius: 12px; }
+  .zone > .ptitle { font-size: 15px; color: #9a4a00; }
+  .lane-remind { background: #fff5f0; border-color: #f4a47c; }
+  .lane-remind > .ptitle { color: var(--remind); font-size: 20px; }
+  .lane-ai { background: #f6f2ff; border-color: #b9a2f2; }
+  .lane-ai > .ptitle { color: var(--ai); font-size: 20px; }
+  .delivery { background: #f3f6fd; border-color: #a9bde9; }
+  .delivery > .ptitle { color: var(--deploy); font-size: 20px; }
+  .local { background: #fafafa; border-style: dashed; }
+  .sec { background: #f6f7f9; border-color: #c3cad3; }
+  .dr { background: #f4f8fc; border-color: #9fb4c8; border-style: dashed; }
+  .dr > .ptitle { color: #232f3e; font-size: 19px; }
+
+  .card { position: absolute; display: flex; align-items: center; gap: 14px; width: 330px; min-height: 92px;
+          padding: 12px 16px; background: #fff; border: 1.5px solid var(--line); border-radius: 14px;
+          box-shadow: 0 2px 6px rgba(15, 31, 46, 0.06); z-index: 3; }
+  .card img { width: 58px; height: 58px; object-fit: contain; flex: none; }
+  .card .t { font-size: 20px; font-weight: 700; line-height: 1.2; }
+  .card .s { font-size: 15.5px; color: var(--muted); line-height: 1.3; margin-top: 3px; }
+  .card.new { border: 2.5px solid var(--ai); }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 6px; font-size: 13px;
+         font-weight: 700; color: #fff; background: var(--ai); vertical-align: 2px; }
+  .mini { position: absolute; display: flex; flex-direction: column; align-items: center; width: 190px;
+          text-align: center; z-index: 3; }
+  .mini img { width: 50px; height: 50px; }
+  .mini .t { font-size: 16px; font-weight: 700; margin-top: 6px; }
+  .mini .s { font-size: 13.5px; color: var(--muted); }
+
+  .note { position: absolute; padding: 14px 18px; border-radius: 12px; font-size: 17px; line-height: 1.45;
+          z-index: 3; }
+  .note.ai { background: #ede7fe; color: #3b1d8f; }
+  .note.ai b { color: var(--ai); }
+  .note.lock { background: #fff; border: 1.5px dashed #e8b98a; color: #9a4a00; font-size: 16px; font-weight: 700; }
+  .note.lock span { font-weight: 500; color: var(--muted); }
+  .kind { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; font-size: 12.5px;
+          font-weight: 700; color: #9a4a00; background: #ffedd5; vertical-align: 2px; }
+
+  .footer { position: absolute; left: 40px; right: 40px; bottom: 26px; display: flex; gap: 14px;
+            justify-content: center; }
+  .pill { padding: 10px 18px; border-radius: 999px; background: #0f1f2e; color: #fff; font-size: 18px;
+          font-weight: 600; }
+
+  svg#wires { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .label { position: absolute; z-index: 4; padding: 3px 10px; border-radius: 8px; background: #fff;
+           font-size: 15.5px; font-weight: 700; white-space: nowrap; border: 1.5px solid; transform: translate(-50%, -50%); }
+</style>
+</head>
+<body>
+<div id="canvas">
+  <div class="title">
+    <h1>ClinicFlow on AWS</h1>
+    <p>Multi-tenant clinic booking and reminders · Terraform · k3s · Argo CD · RDS PostgreSQL · Amazon Bedrock</p>
+  </div>
+  <div class="legend">
+    <div class="chip"><b style="background:var(--deploy)">1</b>Deploy</div>
+    <div class="chip"><b style="background:var(--remind)">2</b>Booking &amp; reminders</div>
+    <div class="chip"><b style="background:var(--ai)">3</b>AI front desk assistant</div>
+  </div>
+
+  <!-- ===== Delivery ===== -->
+  <div class="panel delivery" style="left:40px; top:190px; width:420px; height:600px">
+    <div class="ptitle">DELIVERY · GITHUB</div>
+  </div>
+  <div class="card" id="gh" style="left:85px; top:250px"><img src="icons/github.png">
+    <div><div class="t">GitHub</div><div class="s">app · infra · gitops repos</div></div></div>
+  <div class="card" id="actions" style="left:85px; top:420px"><img src="icons/actions.png">
+    <div><div class="t">GitHub Actions</div><div class="s">tests · Trivy · checkov · tflint · plan</div></div></div>
+  <div class="card" id="cirole" style="left:85px; top:600px"><img src="icons/iam.png">
+    <div><div class="t">OIDC deploy roles</div><div class="s">no stored AWS keys</div></div></div>
+
+  <div class="panel local" style="left:40px; top:830px; width:420px; height:300px">
+    <div class="ptitle">LOCAL PRACTICE CLUSTER (FREE)</div>
+  </div>
+  <div class="card" id="k3d" style="left:85px; top:885px"><img src="icons/argocd.png">
+    <div><div class="t">k3d + Argo CD</div><div class="s">same manifests as AWS</div></div></div>
+  <div class="card" id="graf" style="left:85px; top:1010px"><img src="icons/grafana.png">
+    <div><div class="t">Prometheus + Grafana</div><div class="s">SLO burn-rate alerts</div></div></div>
+
+  <div class="card" id="staff" style="left:85px; top:1220px; border-color:var(--remind)">
+    <svg width="58" height="58" viewBox="0 0 58 58"><circle cx="29" cy="18" r="11" fill="#d9480f"/>
+      <path d="M8 54c0-12 9-20 21-20s21 8 21 20" fill="#d9480f"/></svg>
+    <div><div class="t">Front desk staff</div><div class="s">browser → Session Manager<br>port-forward (nothing public)</div></div></div>
+
+  <!-- ===== AWS us-east-1 ===== -->
+  <div class="panel aws" style="left:500px; top:190px; width:1860px; height:1340px">
+    <div class="ptitle">AWS · us-east-1</div>
+  </div>
+  <div class="card" id="ecr" style="left:1000px; top:250px"><img src="icons/ecr.png">
+    <div><div class="t">Amazon ECR</div><div class="s">images tagged by commit SHA</div></div></div>
+
+  <div class="panel vpc" style="left:530px; top:390px; width:810px; height:850px">
+    <div class="ptitle">VPC 10.0.0.0/16 · no NAT gateway · no SSH</div>
+  </div>
+  <div class="panel subnet" style="left:555px; top:440px; width:760px; height:545px">
+    <div class="ptitle">Public subnet</div>
+  </div>
+  <div class="panel node" id="node" style="left:575px; top:480px; width:720px; height:485px">
+    <div class="ptitle"><img src="icons/ec2.png" style="width:26px;vertical-align:-7px;margin-right:6px">k3s node · EC2 t3.medium</div>
+  </div>
+  <div class="card" id="argo" style="left:600px; top:540px; width:330px"><img src="icons/argocd.png">
+    <div><div class="t">Argo CD <span class="kind">pod</span></div><div class="s">deploys from the gitops repo</div></div></div>
+  <div class="card" id="dispatcher" style="left:955px; top:540px; width:320px"><img src="icons/ec2.png">
+    <div><div class="t">Dispatcher <span class="kind">systemd</span></div><div class="s">outbox rows → schedules</div></div></div>
+  <div class="card" id="worker" style="left:955px; top:680px; width:320px"><img src="icons/ec2.png">
+    <div><div class="t">Worker <span class="kind">systemd</span></div><div class="s">queue → email + audit</div></div></div>
+  <div class="card new" id="api" style="left:955px; top:820px; width:320px"><img src="icons/pod.png">
+    <div><div class="t">API pods <span class="tag">NEW SA</span></div><div class="s">FastAPI + front desk UI + assistant</div></div></div>
+  <div class="note lock" style="left:600px; top:680px; width:250px">Pods can't use the node's role<br><span>IMDSv2 · hop limit 1</span></div>
+
+  <div class="panel subnet" style="left:555px; top:1005px; width:760px; height:210px">
+    <div class="ptitle">Data subnets (private)</div>
+  </div>
+  <div class="card" id="rds" style="left:775px; top:1070px; width:510px"><img src="icons/rds.png">
+    <div><div class="t">RDS PostgreSQL 17</div><div class="s">row-level security per clinic · TLS · password in Secrets Manager</div></div></div>
+
+  <!-- ② Reminder lane -->
+  <div class="panel lane-remind" style="left:1390px; top:250px; width:940px; height:510px">
+    <div class="ptitle">② REMINDER PIPELINE</div>
+  </div>
+  <div class="card" id="sched" style="left:1430px; top:295px; width:360px"><img src="icons/scheduler.png">
+    <div><div class="t">EventBridge Scheduler</div><div class="s">one schedule per visit</div></div></div>
+  <div class="card" id="sqs" style="left:1950px; top:295px; width:360px"><img src="icons/sqs.png">
+    <div><div class="t">SQS + dead-letter queue</div><div class="s">retries, then parks bad messages</div></div></div>
+  <div class="card" id="alarm" style="left:1950px; top:520px; width:360px"><img src="icons/cloudwatch.png">
+    <div><div class="t">CloudWatch alarm</div><div class="s">dead-letter queue not empty → email</div></div></div>
+  <div class="card" id="ses" style="left:1430px; top:520px; width:360px; min-height:84px"><img src="icons/ses.png">
+    <div><div class="t">Amazon SES</div><div class="s">reminder email to the patient</div></div></div>
+  <div class="card" id="ddb" style="left:1430px; top:640px; width:360px; min-height:84px"><img src="icons/dynamodb.png">
+    <div><div class="t">DynamoDB audit</div><div class="s">one record per email, no duplicates</div></div></div>
+
+  <!-- ③ AI lane -->
+  <div class="panel lane-ai" style="left:1390px; top:790px; width:940px; height:520px">
+    <div class="ptitle">③ AI FRONT DESK ASSISTANT <span class="tag" style="font-size:15px">NEW</span></div>
+  </div>
+  <div class="card new" id="sts" style="left:1430px; top:845px; width:360px"><img src="icons/sts.png">
+    <div><div class="t">AWS STS</div><div class="s">swaps the pod's token for short-lived credentials</div></div></div>
+  <div class="card new" id="role" style="left:1950px; top:845px; width:360px"><img src="icons/role.png">
+    <div><div class="t">Role clinicflow-dev-api</div><div class="s">may invoke 1 model through 1 profile</div></div></div>
+  <div class="card new" id="oidc" style="left:1430px; top:1015px; width:360px"><img src="icons/s3.png">
+    <div><div class="t">OIDC issuer (S3)</div><div class="s">the node's public signing keys only</div></div></div>
+  <div class="card new" id="bedrock" style="left:1950px; top:1015px; width:360px"><img src="icons/bedrock.png">
+    <div><div class="t">Amazon Bedrock</div><div class="s">Nova 2 Lite today · Claude Sonnet 5 ready</div></div></div>
+  <div class="note ai" style="left:1430px; top:1165px; width:880px">
+    <b>Guardrails:</b> the model only <b>proposes</b> changes and staff press <b>Confirm</b> ·
+    its tools run under the clinic's row-level security · no chat stored, no prompts logged
+  </div>
+
+  <!-- Security & operations strip -->
+  <div class="panel sec" style="left:530px; top:1345px; width:1800px; height:165px">
+    <div class="ptitle">SECURITY &amp; OPERATIONS</div>
+  </div>
+  <div class="mini" style="left:590px; top:1380px"><img src="icons/kms.png"><div class="t">KMS</div><div class="s">encryption keys</div></div>
+  <div class="mini" style="left:830px; top:1380px"><img src="icons/secrets.png"><div class="t">Secrets Manager</div><div class="s">RDS master password</div></div>
+  <div class="mini" style="left:1070px; top:1380px"><img src="icons/ssm.png"><div class="t">Session Manager</div><div class="s">access without SSH</div></div>
+  <div class="mini" style="left:1310px; top:1380px"><img src="icons/cloudtrail.png"><div class="t">CloudTrail</div><div class="s">API audit trail</div></div>
+  <div class="mini" style="left:1550px; top:1380px"><img src="icons/budgets.png"><div class="t">Budgets</div><div class="s">cost alerts</div></div>
+  <div class="mini" style="left:1790px; top:1380px"><img src="icons/s3.png"><div class="t">Terraform state</div><div class="s">S3, versioned</div></div>
+  <div class="mini" id="backup" style="left:2030px; top:1380px"><img src="icons/backup.png"><div class="t">AWS Backup</div><div class="s">daily, copied to us-west-2</div></div>
+
+  <!-- DR -->
+  <div class="panel dr" style="left:1390px; top:1560px; width:940px; height:160px">
+    <div class="ptitle">AWS · us-west-2 · disaster recovery (on demand)</div>
+  </div>
+  <div class="card" id="drcopy" style="left:1950px; top:1605px; min-height:84px; width:360px"><img src="icons/backup.png">
+    <div><div class="t">Encrypted backup copy</div><div class="s">DR region key</div></div></div>
+  <div class="card" id="drrds" style="left:1430px; top:1605px; min-height:84px; width:360px"><img src="icons/rds.png">
+    <div><div class="t">Restored database</div><div class="s">drill: 16 min, data loss 43 s</div></div></div>
+
+  <div class="footer">
+    <div class="pill">No NAT · no SSH · no stored cloud keys</div>
+    <div class="pill">Tenant isolation in the database</div>
+    <div class="pill">Every AWS session ends with terraform destroy</div>
+  </div>
+
+  <svg id="wires"></svg>
+</div>
+
+<script>
+// Wires: [from, fromSide, to, toSide, flow, label, options]
+// Sides: l r t b. Routes are elbows; opts.via overrides the middle coordinate.
+const C = { deploy: "#2563eb", remind: "#d9480f", ai: "#7c3aed", sec: "#64748b" };
+const wires = [
+  ["gh", "b", "actions", "t", "deploy", "1 push", {}],
+  ["actions", "b", "cirole", "t", "deploy", "assume role", {}],
+  ["actions", "r", "ecr", "l", "deploy", "1 image", {via: 480}],
+  ["ecr", "b", "node", "t", "deploy", "1 pull", {fromX: 0.5, toX: 0.82}],
+  ["argo", "b", "api", "l", "deploy", "1 deploy", {fromX: 0.85, toY: 0.3}],
+
+  ["staff", "r", "api", "l", "remind", "2 book a visit", {via: 520, toY: 0.8}],
+  ["api", "b", "rds", "t", "remind", "2 visit + outbox row", {fromX: 0.5, toX: 0.65}],
+  ["dispatcher", "r", "sched", "l", "remind", "2 schedule", {via: 1330}],
+  ["sched", "r", "sqs", "l", "remind", "24 h before", {}],
+  ["sqs", "b", "worker", "r", "remind", "2 poll", {fromX: 0.12, viaY: 430, via: 1350, toY: 0.22}],
+  ["worker", "r", "ses", "l", "remind", "", {via: 1375, fromY: 0.5}],
+  ["worker", "r", "ddb", "l", "remind", "", {via: 1405, fromY: 0.8}],
+  ["sqs", "b", "alarm", "t", "remind", "", {fromX: 0.75, toX: 0.75}],
+
+  ["api", "r", "sts", "l", "ai", "3 token", {via: 1370}],
+  ["sts", "r", "role", "l", "ai", "3 assume", {}],
+  ["role", "b", "bedrock", "t", "ai", "3 invoke", {}],
+  ["sts", "b", "oidc", "t", "ai", "checks signature", {dash: true}],
+  ["node", "r", "oidc", "l", "ai", "publishes keys", {dash: true, fromY: 0.97, via: 1385}],
+
+  ["backup", "b", "drcopy", "t", "sec", "daily copy", {dash: true, fromX: 0.5}],
+  ["drcopy", "l", "drrds", "r", "sec", "restore", {}],
+];
+
+const canvas = document.getElementById("canvas");
+const svg = document.getElementById("wires");
+svg.setAttribute("width", canvas.offsetWidth);
+svg.setAttribute("height", canvas.offsetHeight);
+const base = canvas.getBoundingClientRect();
+const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+for (const [k, c] of Object.entries(C)) {
+  const m = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+  m.setAttribute("id", "a-" + k); m.setAttribute("viewBox", "0 0 10 10"); m.setAttribute("refX", "9");
+  m.setAttribute("refY", "5"); m.setAttribute("markerWidth", "7"); m.setAttribute("markerHeight", "7");
+  m.setAttribute("orient", "auto-start-reverse");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", "M0,0 L10,5 L0,10 z"); p.setAttribute("fill", c);
+  m.appendChild(p); defs.appendChild(m);
+}
+svg.appendChild(defs);
+
+function anchor(id, side, fx, fy) {
+  const r = document.getElementById(id).getBoundingClientRect();
+  const x = r.left - base.left, y = r.top - base.top;
+  fx = fx ?? 0.5; fy = fy ?? 0.5;
+  if (side === "l") return [x, y + r.height * fy];
+  if (side === "r") return [x + r.width, y + r.height * fy];
+  if (side === "t") return [x + r.width * fx, y];
+  return [x + r.width * fx, y + r.height];
+}
+
+for (const [a, as, b, bs, flow, label, o] of wires) {
+  const [x1, y1] = anchor(a, as, o.fromX, o.fromY);
+  const [x2, y2] = anchor(b, bs, o.toX, o.toY);
+  let pts;
+  const H = s => s === "l" || s === "r";
+  if (H(as) && H(bs)) {
+    const mx = o.via ?? (x1 + x2) / 2;
+    pts = [[x1, y1], [mx, y1], [mx, y2], [x2, y2]];
+  } else if (!H(as) && !H(bs)) {
+    const my = o.viaY ?? (y1 + y2) / 2;
+    pts = [[x1, y1], [x1, my], [x2, my], [x2, y2]];
+  } else if (!H(as) && H(bs)) {
+    if (o.viaY !== undefined) {
+      const mx = o.via;
+      pts = [[x1, y1], [x1, o.viaY], [mx, o.viaY], [mx, y2], [x2, y2]];
+    } else pts = [[x1, y1], [x1, y2], [x2, y2]];
+  } else {
+    pts = [[x1, y1], [x2, y1], [x2, y2]];
+  }
+  // drop zero-length segments
+  pts = pts.filter((p, i) => i === 0 || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]);
+  const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d); path.setAttribute("fill", "none"); path.setAttribute("stroke", C[flow]);
+  path.setAttribute("stroke-width", flow === "sec" ? "2.5" : "3.5");
+  path.setAttribute("stroke-linejoin", "round");
+  if (o.dash) path.setAttribute("stroke-dasharray", "9 7");
+  path.setAttribute("marker-end", "url(#a-" + flow + ")");
+  svg.appendChild(path);
+  if (label) {
+    // label on the longest segment
+    let best = 0, bi = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const len = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (len > best) { best = len; bi = i; }
+    }
+    const lx = (pts[bi][0] + pts[bi - 1][0]) / 2 + (o.lx || 0);
+    const ly = (pts[bi][1] + pts[bi - 1][1]) / 2 + (o.ly || 0);
+    const el = document.createElement("div");
+    el.className = "label";
+    const m = label.match(/^([123]) (.*)$/);
+    el.innerHTML = m ? `<span style="display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:${C[flow]};color:#fff;font-size:13px;margin-right:6px;vertical-align:1px">${m[1]}</span>${m[2]}` : label;
+    el.style.left = lx + "px"; el.style.top = ly + "px";
+    el.style.color = C[flow]; el.style.borderColor = C[flow];
+    canvas.appendChild(el);
+  }
+}
+document.body.dataset.ready = "1";
+</script>
+</body>
+</html>
