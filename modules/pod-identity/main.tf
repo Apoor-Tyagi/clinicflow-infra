@@ -99,25 +99,57 @@ resource "aws_s3_bucket_policy" "oidc" {
   depends_on = [aws_s3_bucket_public_access_block.oidc]
 }
 
-# The node writes the two documents at boot, after k3s has generated its signing key.
+# The discovery document depends only on the issuer URL, not on the node's key, so
+# Terraform writes it. IAM reads it when the OIDC provider is created, which happens
+# before any node has booted.
+resource "aws_s3_object" "discovery" {
+  bucket       = aws_s3_bucket.oidc.id
+  key          = local.discovery_key
+  content_type = "application/json"
+  content = jsonencode({
+    issuer                                = local.issuer_url
+    jwks_uri                              = "${local.issuer_url}/${local.jwks_key}"
+    response_types_supported              = ["id_token"]
+    subject_types_supported               = ["public"]
+    id_token_signing_alg_values_supported = ["RS256"]
+  })
+}
+
+# The keys come from the node: k3s creates its signing key at first start. Terraform
+# only writes an empty key set so the document exists, and never overwrites the node's.
+resource "aws_s3_object" "jwks" {
+  bucket       = aws_s3_bucket.oidc.id
+  key          = local.jwks_key
+  content_type = "application/json"
+  content      = jsonencode({ keys = [] })
+
+  lifecycle {
+    ignore_changes = [content, etag, source_hash, metadata]
+  }
+}
+
+# The node replaces the key set at boot, after k3s has generated its signing key.
 data "aws_iam_policy_document" "publish" {
   statement {
-    sid       = "PublishOidcDocuments"
+    sid       = "PublishSigningKeys"
     effect    = "Allow"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.oidc.arn}/${local.discovery_key}", "${aws_s3_bucket.oidc.arn}/${local.jwks_key}"]
+    resources = ["${aws_s3_bucket.oidc.arn}/${local.jwks_key}"]
   }
 }
 
 resource "aws_iam_role_policy" "publish" {
-  name   = "publish-oidc-documents"
+  name   = "publish-oidc-keys"
   role   = var.node_role_name
   policy = data.aws_iam_policy_document.publish.json
 }
 
 # STS trusts tokens from this issuer for the sts.amazonaws.com audience only.
-# No thumbprint: AWS validates S3's certificate through its own trusted CAs.
+# No thumbprint: AWS validates S3's certificate through its own trusted CAs. IAM
+# fetches the discovery document on creation, so it must already be public.
 resource "aws_iam_openid_connect_provider" "k3s" {
   url            = local.issuer_url
   client_id_list = ["sts.amazonaws.com"]
+
+  depends_on = [aws_s3_object.discovery, aws_s3_object.jwks, aws_s3_bucket_policy.oidc]
 }

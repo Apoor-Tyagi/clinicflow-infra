@@ -24,7 +24,8 @@ until kubectl get nodes 2>/dev/null | grep -q " Ready"; do sleep 5; done
 %{ if service_account_issuer != "" ~}
 
 # Publish this node's public signing keys. A new node has new keys, so this runs at
-# every boot, before Argo CD starts any pod that needs them.
+# every boot, before Argo CD starts any pod that needs them. Terraform has already
+# written the discovery document; check that k3s agrees with it.
 kubectl get --raw /.well-known/openid-configuration > /tmp/openid-configuration
 kubectl get --raw /openid/v1/jwks > /tmp/jwks
 python3 -c 'import json,sys; d=json.load(open("/tmp/openid-configuration")); sys.exit(d["issuer"] != sys.argv[1])' \
@@ -32,17 +33,16 @@ python3 -c 'import json,sys; d=json.load(open("/tmp/openid-configuration")); sys
 # The node role's permission to write here is created alongside the node, so allow
 # a few minutes for it to exist and propagate.
 for i in $(seq 1 30); do
-  aws s3 cp /tmp/openid-configuration "s3://${oidc_bucket}/.well-known/openid-configuration" \
-      --region ${region} --content-type application/json --only-show-errors \
-    && aws s3 cp /tmp/jwks "s3://${oidc_bucket}/openid/v1/jwks" \
-      --region ${region} --content-type application/json --only-show-errors \
-    && break
-  echo "waiting to publish OIDC documents ($i)"
+  aws s3 cp /tmp/jwks "s3://${oidc_bucket}/openid/v1/jwks" \
+    --region ${region} --content-type application/json --only-show-errors && break
+  echo "waiting to publish OIDC keys ($i)"
   sleep 10
 done
 curl -sf "${service_account_issuer}/openid/v1/jwks" | cmp -s - /tmp/jwks \
   || { echo "published keys are not readable at the issuer URL"; exit 1; }
-echo "published OIDC documents for ${service_account_issuer}"
+curl -sf "${service_account_issuer}/.well-known/openid-configuration" > /dev/null \
+  || { echo "discovery document is not readable at the issuer URL"; exit 1; }
+echo "published OIDC keys for ${service_account_issuer}"
 %{ endif ~}
 
 # 2. Namespaces

@@ -9,8 +9,12 @@ output "issuer_host" {
 }
 
 output "bucket_name" {
-  description = "Bucket the node publishes the OIDC discovery document and public keys to"
+  description = "Bucket the node publishes its public keys to"
   value       = aws_s3_bucket.oidc.id
+
+  # The node must boot after Terraform's placeholder key set exists, or Terraform
+  # could overwrite the keys the node has just published.
+  depends_on = [aws_s3_object.discovery, aws_s3_object.jwks]
 }
 
 output "oidc_provider_arn" {
